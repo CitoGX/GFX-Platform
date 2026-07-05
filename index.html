@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Gaming FX Terminal</title>
+
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap" rel="stylesheet">
+
+    <style>
+        body {
+            margin: 0;
+            font-family: Inter, Arial;
+            background: #0b1220;
+            color: white;
+        }
+
+        .topbar {
+            padding: 14px 20px;
+            background: #0f172a;
+            display: flex;
+            justify-content: space-between;
+            border-bottom: 1px solid #1f2937;
+            font-weight: 600;
+        }
+
+        .live { color: #22c55e; }
+
+        .container {
+            display: flex;
+            height: calc(100vh - 50px);
+        }
+
+        .sidebar {
+            width: 240px;
+            background: #0f172a;
+            padding: 15px;
+            border-right: 1px solid #1f2937;
+        }
+
+        .pair {
+            padding: 12px;
+            margin: 8px 0;
+            background: #111827;
+            border-radius: 8px;
+            cursor: pointer;
+        }
+
+        .pair:hover { background: #1d4ed8; }
+
+        .main { flex: 1; padding: 20px; }
+
+        #price { font-size: 26px; font-weight: 600; margin: 10px 0; }
+
+        canvas {
+            background: #0f172a;
+            border-radius: 12px;
+            border: 1px solid #1f2937;
+        }
+
+        #news { margin-top: 10px; color: #9ca3af; }
+
+        #portfolio {
+            margin-top: 10px;
+            padding: 10px;
+            background: #111827;
+            border-radius: 8px;
+        }
+
+        button {
+            margin: 5px;
+            padding: 6px 10px;
+            background: #1d4ed8;
+            border: none;
+            color: white;
+            border-radius: 6px;
+            cursor: pointer;
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="topbar">
+    <div>Gaming FX Terminal</div>
+    <div class="live">● LIVE</div>
+</div>
+
+<div class="container">
+
+    <div class="sidebar">
+        <h3>Markets</h3>
+
+        <div class="pair" onclick="selectPair('vbrbx')">VB / RBX</div>
+        <div class="pair" onclick="selectPair('rbxmc')">RBX / MC</div>
+        <div class="pair" onclick="selectPair('mcvb')">MC / VB</div>
+    </div>
+
+    <div class="main">
+
+        <div id="price"></div>
+        <div id="news">Market stable</div>
+
+        <div id="portfolio"></div>
+
+        <button onclick="marketBuy(currentAsset(), 1)">Buy 1</button>
+        <button onclick="sell(currentAsset(), 1)">Sell 1</button>
+
+        <canvas id="chart" width="800" height="350"></canvas>
+
+    </div>
+
+</div>
+
+<script>
+
+let selected = "vbrbx";
+
+// ECONOMY
+let value = {
+    vb: 100,
+    rbx: 95,
+    mc: 80
+};
+
+// PLAYER
+let player = {
+    cash: 1000,
+    positions: { vb: [], rbx: [], mc: [] }
+};
+
+// CANDLES
+let current = {
+    vbrbx: createCandle(),
+    rbxmc: createCandle(),
+    mcvb: createCandle()
+};
+
+let ohlc = {
+    vbrbx: [],
+    rbxmc: [],
+    mcvb: []
+};
+
+// NEWS EVENTS
+let newsEvents = [
+    { text: "Fortnite boosts V-Bucks", effect: () => value.vb += 3 },
+    { text: "Roblox slows down", effect: () => value.rbx -= 2 },
+    { text: "Minecraft update boosts MC", effect: () => value.mc += 2 },
+    { text: "Gaming boom!", effect: () => { value.vb++; value.rbx++; value.mc++; } }
+];
+
+function createCandle() {
+    return { open: 0, high: 0, low: 0, close: 0 };
+}
+
+// RATE
+function getRate(pair) {
+    if (pair === "vbrbx") return value.vb / value.rbx;
+    if (pair === "rbxmc") return value.rbx / value.mc;
+    if (pair === "mcvb") return value.mc / value.vb;
+}
+
+// CURRENT ASSET
+function currentAsset() {
+    if (selected === "vbrbx") return "vb";
+    if (selected === "rbxmc") return "rbx";
+    if (selected === "mcvb") return "mc";
+}
+
+// BID / ASK
+function getPrice(asset) {
+    let p = value[asset];
+    return {
+        ask: p * 1.001,
+        bid: p * 0.999
+    };
+}
+
+// MARKET BUY
+function marketBuy(asset, amount) {
+    let price = getPrice(asset).ask;
+    let cost = price * amount;
+
+    if (player.cash >= cost) {
+        player.cash -= cost;
+
+        player.positions[asset].push({
+            amount,
+            entryPrice: price
+        });
+    }
+}
+
+// SELL
+function sell(asset, amount) {
+    let price = getPrice(asset).bid;
+
+    let positions = player.positions[asset];
+
+    for (let p of positions) {
+        if (amount <= 0) break;
+
+        let take = Math.min(p.amount, amount);
+
+        player.cash += price * take;
+
+        p.amount -= take;
+        amount -= take;
+    }
+
+    player.positions[asset] = positions.filter(p => p.amount > 0);
+}
+
+// PNL
+function getPnL(asset) {
+    let pnl = 0;
+
+    for (let p of player.positions[asset]) {
+        pnl += (value[asset] - p.entryPrice) * p.amount;
+    }
+
+    return pnl;
+}
+
+// ECONOMY
+function updateEconomy() {
+    value.vb += (Math.random() - 0.5) * 0.3;
+    value.rbx += (Math.random() - 0.5) * 0.3;
+    value.mc += (Math.random() - 0.5) * 0.3;
+}
+
+// CANDLES
+function updateCandles() {
+    for (let p in current) {
+        let price = getRate(p);
+        let c = current[p];
+
+        if (!c.open) {
+            c.open = price;
+            c.high = price;
+            c.low = price;
+        }
+
+        c.close = price;
+
+        if (price > c.high) c.high = price;
+        if (price < c.low) c.low = price;
+    }
+}
+
+function closeCandles() {
+    for (let p in current) {
+        ohlc[p].push(current[p]);
+        if (ohlc[p].length > 40) ohlc[p].shift();
+        current[p] = createCandle();
+    }
+}
+
+// NEWS
+function maybeNews() {
+    if (Math.random() < 0.1) {
+        let e = newsEvents[Math.floor(Math.random() * newsEvents.length)];
+        e.effect();
+        document.getElementById("news").innerText = e.text;
+    }
+}
+
+// UI
+function selectPair(p) {
+    selected = p;
+    render();
+}
+
+function render() {
+    let asset = currentAsset();
+    let price = getPrice(asset).ask;
+
+    document.getElementById("price").innerText =
+        selected.toUpperCase() + " = " + price.toFixed(3);
+
+    document.getElementById("portfolio").innerHTML =
+        `Cash: $${player.cash.toFixed(2)}<br>
+        VB PnL: ${getPnL("vb").toFixed(2)}<br>
+        RBX PnL: ${getPnL("rbx").toFixed(2)}<br>
+        MC PnL: ${getPnL("mc").toFixed(2)}`;
+
+    drawChart();
+}
+
+// CHART
+function drawChart() {
+    let canvas = document.getElementById("chart");
+    let ctx = canvas.getContext("2d");
+
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    let data = ohlc[selected];
+    if (!data || data.length < 2) return;
+
+    let max = Math.max(...data.map(d => d.high));
+    let min = Math.min(...data.map(d => d.low));
+
+    let w = canvas.width / data.length;
+
+    for (let i = 0; i < data.length; i++) {
+        let c = data[i];
+        let x = i * w + w / 2;
+
+        let openY = canvas.height - ((c.open - min) / (max - min)) * canvas.height;
+        let closeY = canvas.height - ((c.close - min) / (max - min)) * canvas.height;
+        let highY = canvas.height - ((c.high - min) / (max - min)) * canvas.height;
+        let lowY = canvas.height - ((c.low - min) / (max - min)) * canvas.height;
+
+        let color = c.close >= c.open ? "#22c55e" : "#ef4444";
+
+        ctx.strokeStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(x, highY);
+        ctx.lineTo(x, lowY);
+        ctx.stroke();
+
+        ctx.fillStyle = color;
+        ctx.fillRect(x - 3, Math.min(openY, closeY), 6, Math.abs(openY - closeY));
+    }
+}
+
+// LOOP
+function tick() {
+    updateEconomy();
+    updateCandles();
+    maybeNews();
+    render();
+}
+
+setInterval(closeCandles, 5000);
+setInterval(tick, 1000);
+
+render();
+
+</script>
+
+</body>
+</html>
